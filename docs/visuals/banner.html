@@ -1,0 +1,296 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<canvas id="c" style="display:block"></canvas>
+<script>
+// The whole banner is a function of time: draw(t) paints the frame at t seconds.
+// #light picks the light theme, #phone the tall layout: banner.html#light-phone
+const light = location.hash.includes("light"), phone = location.hash.includes("phone");
+const C = light
+	? { page: "#f4f5f7", ink: "#0b0c10", ink2: "#4a4c55", line: "#d3d5db", box: "#ffffff", blue: "#1d4ed8", bar: "#a9adb8", far: "#a9bdf3" }
+	: { page: "#000000", ink: "#f8fafc", ink2: "#a3a3a8", line: "#34363d", box: "#101114", blue: "#86a8ff", bar: "#5d606b", far: "#2b3f7d" };
+const COBALT = "#1d4ed8";
+const L = phone
+	? { w: 1080, h: 1750, m: 60, a: [60, 420, 960, 190], gem: [540, 882], r: 116, b: [60, 1206, 960, 484], cap: 42, draft: 60 }
+	: { w: 2400, h: 960, m: 100, a: [100, 424, 660, 456], gem: [1140, 652], r: 142, b: [1520, 424, 780, 456], cap: 40, draft: 57 };
+const LENGTH = 10; // seconds
+const DRAFT = ["/enhance", "fix the login bug"];
+
+const canvas = document.getElementById("c"), g = canvas.getContext("2d");
+canvas.width = L.w; canvas.height = L.h;
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const span = (t, a, b) => clamp((t - a) / (b - a));
+// Fades end with a clear step. The WebP encoder skips tiny changes and would leave a ghost behind.
+const seen = (a, least = .16) => (a < least ? 0 : a);
+const inOut = (x) => (x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+const out = (x) => 1 - (1 - x) ** 4;
+const mix = (a, b, x) => a + (b - a) * x;
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const blend = (a, b, x) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v, i) => Math.round(mix(v, q[i], x)))})`; };
+const sans = (size, weight = 400) => `${weight} ${size}px Geist`;
+const mono = (size, weight = 400) => `${weight} ${size}px "Geist Mono"`;
+function text(k, s, x, y, font, color, track = 0, align = "left", edge = false) {
+	k.font = font; k.fillStyle = color; k.letterSpacing = `${track}px`; k.textAlign = align; k.textBaseline = "alphabetic";
+	if (edge) { k.strokeStyle = C.page; k.lineWidth = 16; k.lineJoin = "round"; k.strokeText(s, x, y); }
+	k.fillText(s, x, y);
+}
+function round(k, x, y, w, h, r) { k.beginPath(); k.roundRect(x, y, w, h, r); }
+
+// ---- What the two boxes hold ----
+const draftX = L.a[0] + 48;
+const draftY = phone ? [L.a[1] + 80, L.a[1] + 152] : [L.a[1] + L.a[3] / 2 - 18, L.a[1] + L.a[3] / 2 + 70];
+function paintDraft(k, letters, color2 = C.ink) {
+	const [one, two] = DRAFT;
+	text(k, one.slice(0, letters), draftX, draftY[0], mono(L.draft, 500), C.blue, -1);
+	text(k, two.slice(0, Math.max(0, letters - one.length)), draftX, draftY[1], mono(L.draft), color2, -1);
+}
+const ROWS = [
+	[null, [[0, 1, 1]], [[0, .62, 1]]],
+	["Context", [[0, .42, 2], [.46, .9, 0]], [[0, .3, 2], [.34, .66, 0]]],
+	["Constraints", [[0, .82, 0]], [[0, .5, 0]]],
+	["Done when", [[0, .94, 0]], [[0, .38, 2]]],
+];
+const pad = 48, rowH = (L.b[3] - 2 * 34) / 4, barX = phone ? 330 : 282;
+const rowY = (i) => L.b[1] + 34 + rowH * (i + .5);
+function paintPrompt(k, alpha = () => 1) {
+	const x0 = L.b[0] + pad, right = L.b[0] + L.b[2] - pad;
+	ROWS.forEach(([name, ...lines], i) => {
+		k.globalAlpha = alpha(i);
+		if (name) text(k, name, x0, rowY(i) + 14, sans(phone ? 48 : 44, 600), C.ink, -1);
+		const from = name ? x0 + barX : x0;
+		lines.forEach((parts, j) => parts.forEach(([a, b, tone]) => {
+			k.fillStyle = [C.bar, C.ink, C.blue][tone];
+			round(k, mix(from, right, a), rowY(i) - 25 + j * 32, (right - from) * (b - a), 18, 9); k.fill();
+		}));
+	});
+}
+
+// ---- Dots ----
+const DOT = 6;
+let dots = [];
+function sample(paint, step) {
+	const k = Object.assign(document.createElement("canvas"), { width: L.w, height: L.h }).getContext("2d", { willReadFrequently: true });
+	paint(k);
+	const d = k.getImageData(0, 0, L.w, L.h).data, found = [];
+	for (let y = 0; y < L.h; y += step) for (let x = 0; x < L.w; x += step) {
+		const i = (Math.round(y) * L.w + Math.round(x)) * 4;
+		if (d[i + 3] > 120) found.push({ x, y, row: Math.floor((y - L.b[1] - 34) / rowH), label: x < L.b[0] + pad + barX - 20 && y > rowY(0) + rowH / 2, c: "#" + [d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, "0")).join("") });
+	}
+	return found;
+}
+// A point on the skin of an eight-sided crystal, so it can turn in space.
+function onCrystal() {
+	let a = rnd(), b = rnd(); if (a + b > 1) { a = 1 - a; b = 1 - b; }
+	const s = () => (rnd() < .5 ? -1 : 1);
+	return [a * s(), (1 - a - b) * s(), b * s()];
+}
+const sources = phone ? [[150, 846], [930, 846]] : [[880, 482], [1400, 482]]; // project, chat
+function prepare() {
+	const from = sample((k) => paintDraft(k, 99), 4), to = sample(paintPrompt, 6);
+	for (let i = to.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [to[i], to[j]] = [to[j], to[i]]; }
+	dots = to.map((end, i) => {
+		const mine = i < from.length, start = mine ? from[i] : null;
+		const s = sources[i % 2];
+		return { end, start: start ?? { x: s[0] + (rnd() - .5) * 50, y: s[1] + (rnd() - .5) * 60, c: C.blue }, mine, p: onCrystal(), a: rnd(), b: rnd(), bend: (rnd() - .5) * 2 };
+	});
+	// Letters without a dot of their own would vanish early, so the draft gives all of its dots.
+	for (let i = to.length; i < from.length; i++) { const end = to[Math.floor(rnd() * to.length)]; dots.push({ end, start: from[i], mine: true, p: onCrystal(), a: rnd(), b: rnd(), bend: (rnd() - .5) * 2 }); }
+}
+
+// ---- Times, in seconds ----
+const T = { clear: [.9, 1.3], type: [1.45, 2.45], enter: [3.0, 3.35], leave: [3.4, 4.45], join: [4.25, 5.75], land: 6.1, row: .1, fly: .66, paste: [7.04, 7.2] };
+const letters = DRAFT.join("").length;
+const spin = (t) => { const u = span(t, 3.55, 6.45); return Math.PI * 2 * 1.5 * (u * u * (3 - 2 * u)) + .35; };
+function project([x, y, z], angle, size) {
+	const X = x * Math.cos(angle) + z * Math.sin(angle), Z = -x * Math.sin(angle) + z * Math.cos(angle);
+	const tilt = .22, Y = y * Math.cos(tilt) - Z * Math.sin(tilt), depth = y * Math.sin(tilt) + Z * Math.cos(tilt);
+	const near = 1 / (1 - depth * .16);
+	return [L.gem[0] + X * size * near, L.gem[1] + Y * size * near, depth];
+}
+const SHADES = ["#1d4ed8", "#2f63ea", "#4a7bf6", "#6f98ff"];
+function crystal(t, alpha) {
+	if (alpha <= 0) return;
+	const v = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]], top = [0, -1, 0], low = [0, 1, 0];
+	const size = L.r * 1.08, at = (p) => project(p, spin(t), size);
+	g.save(); g.globalAlpha = alpha; g.lineJoin = "round"; g.lineCap = "round"; g.lineWidth = 4;
+	// The faces fill in as the prompt takes shape. Each has one flat blue, set by how it faces the light.
+	const full = inOut(span(t, 4.95, 5.95));
+	for (let i = 0; i < 4 && full > 0; i++) for (const tip of [top, low]) {
+		const [a, b, c] = [v[i], v[(i + 1) % 4], tip].map(at);
+		const turn = spin(t), mid = [(v[i][0] + v[(i + 1) % 4][0]), 0, (v[i][2] + v[(i + 1) % 4][2])];
+		const front = -mid[0] * Math.sin(turn) + mid[2] * Math.cos(turn) + (tip === top ? -.22 : .22), side = mid[0] * Math.cos(turn) + mid[2] * Math.sin(turn);
+		if (front <= 0) continue;
+		g.globalAlpha = alpha * full; g.fillStyle = blend(SHADES[tip === top ? 1 : 0], SHADES[tip === top ? 3 : 2], clamp(.5 - side * .5));
+		g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.closePath(); g.fill();
+	}
+	g.globalAlpha = alpha;
+	const edges = [];
+	for (let i = 0; i < 4; i++) edges.push([v[i], v[(i + 1) % 4]], [v[i], top], [v[i], low]);
+	edges.map(([a, b]) => [at(a), at(b)]).sort((p, q) => p[0][2] + p[1][2] - q[0][2] - q[1][2]).forEach(([a, b]) => {
+		g.strokeStyle = blend(C.far, C.blue, clamp((a[2] + b[2]) / 2 + .5));
+		g.globalAlpha = alpha * (a[2] + b[2] < -.25 ? 1 - full : 1);
+		g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+	});
+	g.restore();
+}
+const MARK = new Path2D("M55.657 5.594L94.336 44.272Q99.992 49.929 94.336 55.586L55.657 94.265Q50 99.922 44.343 94.265L5.664 55.586Q.008 49.929 5.664 44.272L44.343 5.594Q50-.063 55.657 5.594Z");
+function mark(x, y, size, alpha = 1, squeeze = 1) {
+	g.save(); g.globalAlpha = alpha; g.translate(x, y); g.scale((size / 100) * squeeze, size / 100); g.translate(-50, -50);
+	const f = g.createLinearGradient(0, 0, 100, 100); f.addColorStop(0, "#5b8cff"); f.addColorStop(1, COBALT);
+	g.fillStyle = f; g.fill(MARK); g.restore();
+}
+
+function box([x, y, w, h], lit) {
+	round(g, x, y, w, h, 32); g.fillStyle = C.box; g.fill();
+	g.lineWidth = mix(3, 5, lit); g.strokeStyle = blend(C.line, light ? COBALT : "#4f7dff", lit); g.stroke();
+}
+function arrow(a, b, run, fade) {
+	const [dx, dy] = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])], len = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+	const moving = run > .02 && fade > 0;
+	const draw = (n, color, width, head) => {
+		const x = a[0] + dx * n, y = a[1] + dy * n;
+		g.strokeStyle = g.fillStyle = color; g.lineWidth = width; g.lineCap = "round"; g.lineJoin = "round";
+		g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(x - dx * head * .6, y - dy * head * .6); g.stroke();
+		if (n < len || !moving || width > 6) { g.beginPath(); g.moveTo(x, y); g.lineTo(x - dx * head + dy * head * .72, y - dy * head + dx * head * .72); g.lineTo(x - dx * head - dy * head * .72, y - dy * head - dx * head * .72); g.closePath(); g.fill(); g.lineWidth = 6; g.stroke(); }
+	};
+	draw(len, C.line, 6, 26);
+	if (moving) { g.save(); g.globalAlpha = fade; draw(Math.max(40, len * run), C.blue, 12, 36); g.restore(); }
+}
+function sourceIcon([x, y], kind, lit) {
+	g.save(); g.translate(x, y); g.strokeStyle = blend(light ? "#8f94a1" : "#6d707b", C.blue, lit); g.fillStyle = C.page; g.lineWidth = 5; g.lineJoin = g.lineCap = "round";
+	g.beginPath();
+	if (kind === "project") { // a folder
+		g.moveTo(-36, 26); g.lineTo(-36, -26); g.lineTo(-10, -26); g.lineTo(0, -14); g.lineTo(36, -14); g.lineTo(36, 26); g.closePath();
+	} else { // a speech bubble
+		g.moveTo(-36, -28); g.lineTo(36, -28); g.lineTo(36, 16); g.lineTo(-8, 16); g.lineTo(-22, 32); g.lineTo(-22, 16); g.lineTo(-36, 16); g.closePath();
+	}
+	g.fill(); g.stroke(); g.restore();
+}
+// The Enter key in the corner of the draft box. It goes down and fills when pressed.
+function enterKey(alpha, press) {
+	if (alpha <= 0) return;
+	const w = 104, h = 76, x = L.a[0] + L.a[2] - w - 32, y = L.a[1] + L.a[3] - h - (phone ? 57 : 32) + press * 8;
+	g.save(); g.globalAlpha = alpha; g.lineJoin = g.lineCap = "round";
+	round(g, x, y, w, h, 16); g.fillStyle = blend(C.box, COBALT, press); g.fill(); g.lineWidth = 4; g.strokeStyle = blend(light ? "#8f94a1" : "#6d707b", C.blue, press); g.stroke();
+	g.strokeStyle = blend(C.ink2, "#ffffff", press); g.lineWidth = 6; g.beginPath();
+	g.moveTo(x + 72, y + 22); g.lineTo(x + 72, y + 44); g.lineTo(x + 32, y + 44); g.moveTo(x + 46, y + 30); g.lineTo(x + 32, y + 44); g.lineTo(x + 46, y + 58); g.stroke(); g.restore();
+}
+function caption(s, x, y, on, align) { text(g, s.toUpperCase(), x, y, mono(L.cap), blend(C.ink2, C.blue, on), -.6, align, true); }
+
+function draw(t) {
+	t = ((t % LENGTH) + LENGTH) % LENGTH;
+	const old = t < T.clear[1], cleared = span(t, ...T.clear);
+	g.globalAlpha = 1; g.fillStyle = C.page; g.fillRect(0, 0, L.w, L.h);
+
+	// Heading
+	const lead = "Turns rough Pi drafts into clear prompts";
+	if (phone) {
+		mark(L.m + 27, 84, 54); text(g, "KyaniteLabs", L.m + 74, 100, sans(46, 600), C.ink, -1);
+		text(g, "Written for GLM 5.3", L.w - L.m, 100, sans(42), C.ink2, -1, "right");
+		text(g, "pi-glm-enhance", L.m - 5, 236, sans(131, 700), C.ink, -5);
+		text(g, lead, L.m, 314, sans(51), C.ink2, -1);
+	} else {
+		text(g, "pi-glm-enhance", L.m - 7, 186, sans(148, 700), C.ink, -6);
+		text(g, lead, L.m, 278, sans(58), C.ink2, -1);
+		const name = "KyaniteLabs"; g.font = sans(50, 600); g.letterSpacing = "-1px"; const w = g.measureText(name).width;
+		text(g, name, L.w - L.m, 132, sans(50, 600), C.ink, -1, "right"); mark(L.w - L.m - w - 48, 115, 56);
+		text(g, "Written for GLM 5.3", L.w - L.m, 278, sans(48), C.ink2, -1, "right");
+	}
+
+	// Which stage is lit
+	const typing = t >= T.type[0] - .1 && t < T.leave[0] ? 1 : 0, working = t >= 3.7 && t < 6.35 ? 1 : 0, ready = old ? 1 - cleared : span(t, 6.96, 7.1);
+	// Arrows
+	const run1 = old ? 1 : inOut(span(t, 3.4, 4.05)), run2 = old ? 1 : inOut(span(t, 6.05, 6.65)), fade = old ? seen(1 - cleared) : 1;
+	if (phone) {
+		arrow([540, L.a[1] + L.a[3] + 16], [540, L.gem[1] - L.r - 28], run1, fade); arrow([540, L.gem[1] + L.r + 28], [540, L.b[1] - 82], run2, fade);
+	} else {
+		arrow([L.a[0] + L.a[2] + 18, L.gem[1]], [L.gem[0] - L.r - 26, L.gem[1]], run1, fade); arrow([L.gem[0] + L.r + 26, L.gem[1]], [L.b[0] - 18, L.gem[1]], run2, fade);
+	}
+
+	// Boxes
+	const enter = span(t, ...T.enter), press = Math.sin(Math.PI * enter);
+	box(L.a, typing); box(L.b, ready);
+	const flash = old ? 0 : seen(Math.sin(Math.PI * span(t, T.paste[0], T.paste[1] + .35)), .35);
+	if (flash > 0) { round(g, ...L.b, 32); g.globalAlpha = flash * .22; g.fillStyle = C.blue; g.fill(); g.globalAlpha = flash; g.lineWidth = 12; g.strokeStyle = C.blue; g.stroke(); g.globalAlpha = 1; }
+	enterKey(old ? seen(1 - cleared, .5) : span(t, 2.3, 2.5), press);
+
+	// The draft: typed, then a faint copy of it stays behind
+	if (old) { g.globalAlpha = .72 * seen(1 - cleared, .5); paintDraft(g, 99); g.globalAlpha = 1; }
+	else {
+		const n = Math.floor(span(t, ...T.type) * letters + .001);
+		if (t < T.leave[0] + .16) { g.globalAlpha = seen(1 - span(t, T.leave[0], T.leave[0] + .16)); paintDraft(g, n); g.globalAlpha = 1; } else { g.globalAlpha = .72 * seen(span(t, 3.95, 4.5)); paintDraft(g, 99); g.globalAlpha = 1; }
+	}
+	if (t >= T.clear[1] && t < T.leave[0]) { // cursor
+		const n = Math.floor(span(t, ...T.type) * letters + .001), row = n > DRAFT[0].length || (n === DRAFT[0].length) ? (n > DRAFT[0].length ? 1 : 0) : 0;
+		g.font = mono(L.draft, row ? 400 : 500); g.letterSpacing = "-1px";
+		const s = row ? DRAFT[1].slice(0, n - DRAFT[0].length) : DRAFT[0].slice(0, n);
+		g.fillStyle = C.blue; g.fillRect(draftX + g.measureText(s).width + 6, draftY[row] - L.draft * .78, 26, L.draft);
+	}
+
+	// The crystal, at rest as the brand mark
+	const wake = old ? 0 : span(t, 3.65, 4), rest = old ? 1 : span(t, 6.4, 6.75);
+	const idle = old ? 1 : t < 4 ? 1 - wake : rest;
+	const dim = old ? mix(1, .32, cleared) : t < 4 ? .32 : 1;
+	crystal(t, seen((1 - idle) * (t < 1.3 ? 0 : 1)));
+	if (idle > 0) mark(L.gem[0], L.gem[1], L.r * 1.9 * (rest < 1 && !old && t > 6.2 ? mix(.6, 1, out(rest)) : 1), idle * dim, 1);
+
+	// The dots
+	if (t > T.leave[0] && t < T.paste[1]) {
+		const angle = spin(t), born = span(t, T.leave[0], T.leave[0] + .16);
+		const rowDone = (i) => seen(span(t, T.land + i * T.row + T.fly - .02, T.land + i * T.row + T.fly + .12));
+		const list = dots.map((d) => {
+			const [gx, gy, depth] = project(d.p, angle, L.r * 1.02);
+			const wait = d.mine ? mix(T.leave[0], T.leave[0] + .45, d.a) : mix(T.join[0], T.join[1] - .5, d.a);
+			if (t < wait && !d.mine) return null;
+			const go = d.mine ? inOut(span(t, wait, wait + .6)) : span(t, wait, wait + .6) ** 1.6;
+			const lift = T.land + d.end.row * T.row + d.b * .14, land = inOut(span(t, lift, lift + T.fly - .14));
+			const swing = Math.sin(Math.PI * go) * d.bend * (d.mine ? 70 : 40), arc = Math.sin(Math.PI * land) * d.bend * (phone ? 90 : 60);
+			let x = mix(d.start.x, gx, go), y = mix(d.start.y, gy, go);
+			if (phone) { x += swing + arc; } else { y += swing + arc; }
+			x = mix(x, d.end.x, land); y = mix(y, d.end.y, land);
+			const inGem = blend(C.far, C.blue, clamp(depth * .7 + .5));
+			const color = land > 0 ? blend(C.blue, d.end.c, land) : go >= 1 ? inGem : blend(d.start.c, C.blue, go);
+			const inside = mix(3.5, 8, clamp(depth * .5 + .5)) * (1 - inOut(span(t, 5.1, 5.9)));
+			const size = land > 0 ? mix(inside, DOT, clamp(land * 6)) : mix(d.mine ? 4.4 : 1, inside, go);
+			return { x, y, color, size, depth, alpha: (d.mine ? born : 1) * (d.end.label ? 1 - span(land, .5, .8) : 1 - rowDone(d.end.row)) };
+		}).filter(Boolean).sort((a, b) => a.depth - b.depth);
+		for (const d of list) { if (!seen(d.alpha)) continue; g.globalAlpha = d.alpha; g.fillStyle = d.color; g.fillRect(d.x - d.size / 2, d.y - d.size / 2, d.size, d.size); }
+		g.globalAlpha = 1;
+	}
+
+	// The prompt
+	const shown = old ? seen(1 - cleared, .5) : 1;
+	if (shown > 0 && (old || t > T.land)) {
+		paintPrompt(g, (i) => (old ? shown : seen(span(t, T.land + i * T.row + T.fly - .06, T.land + i * T.row + T.fly + .08))));
+		g.globalAlpha = shown;
+		if ((old || t > T.paste[1]) && ((t + LENGTH) % 1) < .56) { g.fillStyle = C.blue; const from = L.b[0] + pad + barX, right = L.b[0] + L.b[2] - pad; g.fillRect(mix(from, right, .38) + 16, rowY(3) - 4, 18, 36); }
+		g.globalAlpha = 1;
+	}
+
+	// Labels and icons stay on top of the dots
+	const capY = L.a[1] - 28;
+	caption("You type a draft", L.a[0], capY, typing);
+	caption("In your editor, ready to edit", L.b[0], L.b[1] - 28, ready);
+	if (!phone) caption("Reads project + chat", L.gem[0], capY, working, "center");
+	const feeding = span(t, 4.05, 4.25) * (1 - span(t, 5.65, 6));
+	sourceIcon(sources[0], "project", feeding); sourceIcon(sources[1], "chat", feeding);
+	if (phone) { text(g, "Your project", sources[0][0] - 90, sources[0][1] + 90, sans(40), blend(C.ink2, C.blue, feeding), -1); text(g, "Your chat", sources[1][0] + 90, sources[1][1] + 90, sans(40), blend(C.ink2, C.blue, feeding), -1, "right"); }
+
+	// Pi's own progress line
+	if (working) {
+		const s = `Enhancing… ${1 + Math.floor(span(t, 3.7, 6.35) * 6.99)}s`;
+		text(g, s, phone ? L.gem[0] + 48 : L.gem[0], phone ? L.gem[1] + 206 : L.a[1] + L.a[3] - 6, mono(L.cap), C.ink, -.6, phone ? "left" : "center");
+	}
+}
+const ready = Promise.all([document.fonts.load(sans(50, 700)), document.fonts.load(sans(50, 600)), document.fonts.load(sans(50)), document.fonts.load(mono(50)), document.fonts.load(mono(50, 500))]).then(() => {
+	prepare(); draw(0);
+	if (location.hash.includes("play")) { const tick = (ms) => { draw(ms / 1000); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+	return { width: L.w, height: L.h, seconds: LENGTH };
+});
+window.frame = (t, scale) => {
+	draw(t);
+	const o = Object.assign(document.createElement("canvas"), { width: Math.round(L.w * scale), height: Math.round(L.h * scale) }), k = o.getContext("2d");
+	k.imageSmoothingQuality = "high"; k.drawImage(canvas, 0, 0, o.width, o.height);
+	return o.toDataURL("image/png").split(",")[1];
+};
+</script>

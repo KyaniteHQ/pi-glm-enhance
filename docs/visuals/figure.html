@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+body { padding: 80px 100px 90px; display: grid; grid-template-columns: 660px 480px 1fr; align-items: start; }
+.label { margin-bottom: 26px; }
+.box { background: var(--surface); border: 3px solid var(--line); border-radius: 32px; }
+.type { padding: 44px 48px; font-size: 57px; line-height: 1.4; }
+.type b { font-weight: 500; color: var(--blue); display: block; }
+.sub { margin-top: 26px; font-size: 42px; line-height: 1.35; color: var(--ink-2); }
+.mid { padding-top: 78px; position: relative; }
+.mid .sub { position: absolute; left: 0; right: 0; top: 400px; margin: 0; text-align: center; }
+.flow { display: flex; align-items: center; justify-content: center; gap: 24px; height: 411px; }
+.mid .mark { width: 160px; height: 160px; flex: none; }
+.mid .go { width: 120px; height: 44px; flex: none; }
+.get { border: 5px solid var(--edge); padding: 4px 44px; }
+.row { padding: 34px 0 36px; font-size: 42px; line-height: 1.42; color: var(--ink-2); display: grid; grid-template-columns: 268px 1fr; }
+.row.first { display: block; color: var(--ink); }
+.row + .row { border-top: 2px solid var(--line); }
+.row b { font-weight: 600; color: var(--ink); }
+.row code { font: 400 .92em "Geist Mono", monospace; letter-spacing: -.03em; }
+mark { color: var(--blue); background: none; white-space: nowrap; }
+@media (max-width: 1100px) { /* phone */
+  body { width: 1080px; padding: 60px; grid-template-columns: 1fr; }
+  .label { font-size: 42px; }
+  .type { font-size: 60px; }
+  .sub { font-size: 46px; }
+  .mid { padding: 34px 0 40px; }
+  .mid .sub { left: 585px; font-size: 42px; top: 50%; transform: translateY(-50%); text-align: left; }
+  .flow { flex-direction: column; height: auto; }
+  .mid .go { transform: rotate(90deg); margin: 34px 0; }
+  .row { font-size: 48px; grid-template-columns: 1fr; }
+}
+</style><body id="light">
+<div><p class="label">You type a draft</p>
+<p class="box type mono"><b>/enhance</b>rename fetchUser to loadUser everywhere</p>
+<p class="sub">You didn’t name the files, the look&#8209;alike function or the tests. The prompt does.</p></div>
+<div class="mid"><p class="sub">Reads your project<br>and your chat</p><div class="flow"><svg class="go" viewBox="0 0 104 44" fill="var(--blue)" stroke="var(--blue)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22H74"/><path stroke-width="5" d="M72 5L100 22L72 39Z"/></svg><svg class="mark" viewBox="-1 -1 102 102"><defs><linearGradient id="mark-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b8cff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs><path fill="url(#mark-g)" d="M55.657 5.594L94.336 44.272Q99.992 49.929 94.336 55.586L55.657 94.265Q50 99.922 44.343 94.265L5.664 55.586Q.008 49.929 5.664 44.272L44.343 5.594Q50-.063 55.657 5.594Z"/></svg><svg class="go" viewBox="0 0 104 44" fill="var(--blue)" stroke="var(--blue)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22H74"/><path stroke-width="5" d="M72 5L100 22L72 39Z"/></svg></div></div>
+<div><p class="label">In your editor, ready to edit</p>
+<div class="box get">
+<div class="row first">Rename the function <code>fetchUser</code> to <code>loadUser</code> everywhere …</div>
+<div class="row"><b>Context:</b><span>it currently appears in <mark><code>src/users.js</code></mark>&nbsp;…, <mark><code>src/routes.json</code></mark>&nbsp;…, <mark><code>docs/api.md</code></mark>&nbsp;…, and <mark><code>test/users.test.js</code></mark>&nbsp;…</span></div>
+<div class="row"><b>Constraints:</b><span>… leave <mark><code>fetchUserAgent</code> untouched</mark>, since it is a different function.&nbsp;…</span></div>
+<div class="row"><b>Done when:</b><span><mark>no exact <code>fetchUser</code> occurrences</mark> remain …, and <mark>the tests</mark> in <code>test/users.test.js</code> pass. Report which files you changed.</span></div>
+</div></div>

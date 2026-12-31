@@ -1,0 +1,25 @@
+{
+  "name": "pi-glm-enhance",
+  "version": "0.1.0",
+  "description": "Turn a rough draft into a clear prompt before you send it. A Pi extension with rewriting rules written for GLM.",
+  "keywords": ["pi-package", "pi", "glm", "prompt", "prompt-enhancer"],
+  "homepage": "https://github.com/KyaniteHQ/pi-glm-enhance#readme",
+  "bugs": "https://github.com/KyaniteHQ/pi-glm-enhance/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KyaniteHQ/pi-glm-enhance.git"
+  },
+  "license": "MIT",
+  "author": "Kyanite Labs (https://kyanitelabs.com)",
+  "type": "module",
+  "files": ["index.ts", "glm-rules.md", "CHANGELOG.md"],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}
