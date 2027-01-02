@@ -89,8 +89,48 @@ test("/enhance with no text cancels a run", withPi({ reply: () => new Promise(()
 	assert.ok(!pi.events.some(editorText));
 }));
 
+const isSeparate = (body) => JSON.stringify(body.messages[0]).includes("You rewrite rough drafts");
+const chat = async (pi, text) => {
+	pi.prompt(text);
+	await pi.until((e) => e.type === "agent_settled", "first answer");
+};
+
+test("in a chat, the last request is repeated with the rules and draft at its end", withPi({
+	reply: (_body, n) => [ "ok", "<question>\nWhich flag?\n- a\n- c\n</question>", REPLY, "done"][n - 1],
+}, async (pi) => {
+	await chat(pi, "hello");
+	pi.prompt("/enhance rename the flag");
+	const question = await pi.until((e) => e.method === "select", "question");
+	pi.send({ type: "extension_ui_response", id: question.id, value: "c" });
+	await pi.until(editorText, "prompt in the editor");
+	const [first, second, third] = pi.requests;
+	const { messages, ...settings } = first;
+	const { messages: repeated, ...repeatedSettings } = second;
+	assert.deepEqual(repeatedSettings, settings, "same tools, thinking level and cache key");
+	assert.deepEqual(repeated.slice(0, messages.length), messages);
+	assert.deepEqual(repeated.slice(messages.length).map((m) => m.role), ["assistant", "user"]);
+	assert.match(lastUserText(second), /You rewrite rough drafts[\s\S]*<draft>\nrename the flag\n<\/draft>/);
+	assert.deepEqual(third.messages.slice(0, repeated.length), repeated);
+	assert.match(lastUserText(third), /Answer: c/);
+
+	pi.prompt("bye");
+	await pi.until(() => pi.requests.length === 4, "next chat request", 5_000).catch(() => {});
+	assert.doesNotMatch(JSON.stringify(pi.requests[3].messages), /rename the flag/, "the rewrite stays out of the chat");
+}));
+
+test("when the repeated request gives no prompt, a separate process writes it", withPi({
+	reply: (body, n) => (n === 1 ? "ok" : isSeparate(body) ? REPLY : "no tags here"),
+}, async (pi) => {
+	await chat(pi, "hello");
+	pi.prompt("/enhance rename a to b");
+	await pi.until(editorText, "prompt in the editor");
+	assert.deepEqual(pi.requests.map(isSeparate), [false, false, true]);
+	assert.match(lastUserText(pi.requests[2]), /<conversation>[\s\S]*hello/);
+}));
+
 test("only the last 120,000 characters of a long chat are in the request", withPi({
-	reply: (body) => (JSON.stringify(body.messages[0]).includes("You rewrite rough drafts") ? REPLY : "ok"),
+	env: { PI_ENHANCE_THINKING: "low" },
+	reply: (body) => (isSeparate(body) ? REPLY : "ok"),
 }, async (pi) => {
 	pi.prompt(`START-OF-CHAT ${"x".repeat(130_000)} END-OF-CHAT`);
 	await pi.until((e) => e.type === "agent_settled", "first answer");

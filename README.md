@@ -39,10 +39,21 @@ If the draft can mean two different things, you may get a short question first, 
 ## Good to know
 
 - **There is no undo.** After a successful rewrite, the prompt replaces your draft. If the rewrite fails or you leave its question unanswered, you get the draft back. If you cancel, you don't.
-- **Your chat is sent to the model that writes the prompt.** That is up to the last 120,000 characters, with the draft and some Git facts: branch, changed files and the last five commits. By default it is the model you already use in Pi. It can also open files in your project and, when the chat is longer than that, a temporary file with all of it. That file is deleted afterwards.
-- **It can read files but not change them.** The writer runs as a separate Pi process with only the tools `read`, `grep`, `find` and `ls`.
-- **Extensions stay off in that process**, unless one of them supplies your model. Then your extensions load there too, because Pi needs them to reach the model.
+- **Your chat is sent to the model that writes the prompt.** It comes with the draft and some Git facts: branch, changed files and the last five commits. By default it is the model you already use in Pi. See [How a rewrite runs](#how-a-rewrite-runs) for when it gets the whole chat.
+- **It cannot change your files.** In a chat it opens no files. As a separate process it has only the tools `read`, `grep`, `find` and `ls`.
 - **Other packages also use the name `/enhance`.** We know of three. If you have one of them installed, the commands can clash.
+
+## How a rewrite runs
+
+| When | What happens | Model and thinking level |
+|---|---|---|
+| In a chat with a recent reply | Pi's last request is sent again, with the rules and your draft added at the end | The same as your chat |
+| In a new or resumed session, after `/model`, after compaction, or when the cache has probably expired | A separate Pi process gets up to the last 120,000 characters of the chat as text | Your current model, at `low` |
+
+- **The first way uses the prompt cache.** The request starts exactly like your chat, so the provider can charge its lower cache price for that part. In our runs on GLM 5.3, about 92% of the input came from the cache.
+- **The second way can look things up in your project.** For a longer chat, it also gets a temporary file with all of it, which is deleted afterwards. Extensions stay off in this process, unless one of them supplies your model.
+- **If the first way gives no prompt, the second one runs.**
+- **Setting either variable below to another model or any thinking level turns the first way off**, because a different model or level misses the cache.
 
 ## Models
 
@@ -51,7 +62,7 @@ The current Pi model writes the prompt. The rewriting rules in [`glm-rules.md`](
 | Variable | Default | Use |
 |---|---|---|
 | `PI_ENHANCE_MODEL` | your current model | Another model for the rewrite, as `provider/model` |
-| `PI_ENHANCE_THINKING` | `low` | Its thinking level. Higher is slower |
+| `PI_ENHANCE_THINKING` | see above | Its thinking level. Higher is slower |
 
 ## Status
 

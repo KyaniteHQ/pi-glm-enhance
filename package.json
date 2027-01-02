@@ -1,6 +1,6 @@
 {
   "name": "pi-glm-enhance",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Turn a rough draft into a clear prompt before you send it. A Pi extension with rewriting rules written for GLM.",
   "keywords": ["pi-package", "pi", "glm", "prompt", "prompt-enhancer"],
   "homepage": "https://github.com/KyaniteHQ/pi-glm-enhance#readme",
